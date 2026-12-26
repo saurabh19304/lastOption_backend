@@ -6,6 +6,7 @@ import {
 } from 'fastify-type-provider-zod';
 import { type Env, loadEnv } from '@/config/env';
 import { createDb, type DbClient } from '@/lib/db';
+import { createMailer, type Mailer } from '@/lib/mailer';
 import { createR2Client, type R2Client } from '@/lib/r2';
 import { createRedis, type RedisClient } from '@/lib/redis';
 import { createRevalidator, type Revalidator } from '@/lib/revalidate';
@@ -14,6 +15,11 @@ import {
   type AdminContentService,
   createAdminContentService,
 } from '@/modules/admin-content/admin-content.service';
+import { adminFeedbackRoutes } from '@/modules/admin-feedback/admin-feedback.routes';
+import {
+  type AdminFeedbackService,
+  createAdminFeedbackService,
+} from '@/modules/admin-feedback/admin-feedback.service';
 import { adminImportRoutes } from '@/modules/admin-import/admin-import.routes';
 import {
   type AdminImportService,
@@ -24,10 +30,14 @@ import {
   type AdminMediaService,
   createAdminMediaService,
 } from '@/modules/admin-media/admin-media.service';
+import { adminOpsRoutes } from '@/modules/admin-ops/admin-ops.routes';
+import { type AdminOpsService, createAdminOpsService } from '@/modules/admin-ops/admin-ops.service';
 import { authRoutes } from '@/modules/auth/auth.routes';
 import { type AuthService, createAuthService } from '@/modules/auth/auth.service';
 import { catalogRoutes } from '@/modules/catalog/catalog.routes';
 import { type CatalogService, createCatalogService } from '@/modules/catalog/catalog.service';
+import { feedbackRoutes } from '@/modules/feedback/feedback.routes';
+import { createFeedbackService, type FeedbackService } from '@/modules/feedback/feedback.service';
 import { healthRoutes } from '@/modules/health/health.routes';
 import { listingsRoutes } from '@/modules/listings/listings.routes';
 import { createListingsService, type ListingsService } from '@/modules/listings/listings.service';
@@ -47,6 +57,7 @@ export interface BuildAppOptions {
   redis?: RedisClient;
   r2?: R2Client;
   revalidator?: Revalidator;
+  mailer?: Mailer;
   authService?: AuthService;
   catalogService?: CatalogService;
   listingsService?: ListingsService;
@@ -54,6 +65,9 @@ export interface BuildAppOptions {
   adminContentService?: AdminContentService;
   adminMediaService?: AdminMediaService;
   adminImportService?: AdminImportService;
+  feedbackService?: FeedbackService;
+  adminFeedbackService?: AdminFeedbackService;
+  adminOpsService?: AdminOpsService;
   skipExternalConnections?: boolean;
 }
 
@@ -92,6 +106,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   const r2 = options.r2 ?? createR2Client(env);
   const revalidator = options.revalidator ?? createRevalidator(env, app.log);
+  const mailer = options.mailer ?? createMailer(env, app.log);
 
   const authService =
     options.authService ?? (db ? createAuthService({ orm: db.orm, redis: cacheClient }) : null);
@@ -112,6 +127,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const adminImportService =
     options.adminImportService ??
     (db ? createAdminImportService({ orm: db.orm, redis: cacheClient, revalidator }) : null);
+  const feedbackService =
+    options.feedbackService ?? (db ? createFeedbackService({ orm: db.orm, env, mailer }) : null);
+  const adminFeedbackService =
+    options.adminFeedbackService ?? (db ? createAdminFeedbackService({ orm: db.orm }) : null);
+  const adminOpsService =
+    options.adminOpsService ??
+    (db ? createAdminOpsService({ orm: db.orm, redis: cacheClient, revalidator }) : null);
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -126,6 +148,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.decorate('adminContentService', adminContentService);
   app.decorate('adminMediaService', adminMediaService);
   app.decorate('adminImportService', adminImportService);
+  app.decorate('feedbackService', feedbackService);
+  app.decorate('adminFeedbackService', adminFeedbackService);
+  app.decorate('adminOpsService', adminOpsService);
 
   registerErrorHandler(app);
   await registerSecurity(app);
@@ -137,9 +162,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(catalogRoutes, { prefix: '/v1/catalog' });
   await app.register(listingsRoutes, { prefix: '/v1/listings' });
   await app.register(utilitiesRoutes, { prefix: '/v1/utilities' });
+  await app.register(feedbackRoutes, { prefix: '/v1/public' });
   await app.register(adminContentRoutes, { prefix: '/v1/admin' });
   await app.register(adminMediaRoutes, { prefix: '/v1/admin/media' });
   await app.register(adminImportRoutes, { prefix: '/v1/admin/import' });
+  await app.register(adminFeedbackRoutes, { prefix: '/v1/admin/feedback' });
+  await app.register(adminOpsRoutes, { prefix: '/v1/admin/ops' });
 
   app.addHook('onClose', async () => {
     const cleanups: Promise<unknown>[] = [];

@@ -34,6 +34,9 @@ export function createRedis(redisUrl: string): RedisClient {
     enableOfflineQueue: false,
   });
 
+  // Prevent unhandled error event spam; outages surface via health checks and cache fallbacks.
+  client.on('error', () => {});
+
   async function checkRedisHealth(): Promise<boolean> {
     try {
       if (client.status === 'wait') {
