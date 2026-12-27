@@ -30,6 +30,10 @@ import {
   type AdminMediaService,
   createAdminMediaService,
 } from '@/modules/admin-media/admin-media.service';
+import {
+  localMediaUploadRoutes,
+  publicUploadsRoutes,
+} from '@/modules/admin-media/local-upload.routes';
 import { adminOpsRoutes } from '@/modules/admin-ops/admin-ops.routes';
 import { type AdminOpsService, createAdminOpsService } from '@/modules/admin-ops/admin-ops.service';
 import { authRoutes } from '@/modules/auth/auth.routes';
@@ -41,6 +45,8 @@ import { createFeedbackService, type FeedbackService } from '@/modules/feedback/
 import { healthRoutes } from '@/modules/health/health.routes';
 import { listingsRoutes } from '@/modules/listings/listings.routes';
 import { createListingsService, type ListingsService } from '@/modules/listings/listings.service';
+import { teamAdminRoutes, teamPublicRoutes } from '@/modules/team/team.routes';
+import { createTeamService, type TeamService } from '@/modules/team/team.service';
 import { utilitiesRoutes } from '@/modules/utilities/utilities.routes';
 import {
   createUtilitiesService,
@@ -68,6 +74,7 @@ export interface BuildAppOptions {
   feedbackService?: FeedbackService;
   adminFeedbackService?: AdminFeedbackService;
   adminOpsService?: AdminOpsService;
+  teamService?: TeamService;
   skipExternalConnections?: boolean;
 }
 
@@ -134,6 +141,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const adminOpsService =
     options.adminOpsService ??
     (db ? createAdminOpsService({ orm: db.orm, redis: cacheClient, revalidator }) : null);
+  const teamService =
+    options.teamService ??
+    (db ? createTeamService({ orm: db.orm, redis: cacheClient, revalidator }) : null);
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -151,6 +161,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.decorate('feedbackService', feedbackService);
   app.decorate('adminFeedbackService', adminFeedbackService);
   app.decorate('adminOpsService', adminOpsService);
+  app.decorate('teamService', teamService);
 
   registerErrorHandler(app);
   await registerSecurity(app);
@@ -161,13 +172,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(authRoutes, { prefix: '/v1/auth' });
   await app.register(catalogRoutes, { prefix: '/v1/catalog' });
   await app.register(listingsRoutes, { prefix: '/v1/listings' });
+  await app.register(teamPublicRoutes, { prefix: '/v1/team' });
   await app.register(utilitiesRoutes, { prefix: '/v1/utilities' });
   await app.register(feedbackRoutes, { prefix: '/v1/public' });
   await app.register(adminContentRoutes, { prefix: '/v1/admin' });
   await app.register(adminMediaRoutes, { prefix: '/v1/admin/media' });
+  await app.register(localMediaUploadRoutes, { prefix: '/v1/admin/media' });
+  await app.register(publicUploadsRoutes, { prefix: '/v1/uploads' });
   await app.register(adminImportRoutes, { prefix: '/v1/admin/import' });
   await app.register(adminFeedbackRoutes, { prefix: '/v1/admin/feedback' });
   await app.register(adminOpsRoutes, { prefix: '/v1/admin/ops' });
+  await app.register(teamAdminRoutes, { prefix: '/v1/admin/team' });
 
   app.addHook('onClose', async () => {
     const cleanups: Promise<unknown>[] = [];

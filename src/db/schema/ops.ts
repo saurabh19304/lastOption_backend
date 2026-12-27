@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   smallint,
   text,
@@ -82,6 +83,36 @@ export const feedbackItems = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('feedback_items_status_created_idx').on(table.status, table.createdAt)],
+);
+
+export interface TeamMemberLinks {
+  github?: string | null;
+  linkedin?: string | null;
+  x?: string | null;
+  website?: string | null;
+}
+
+export const teamMembers = pgTable(
+  'team_members',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    role: text('role').notNull(),
+    craft: text('craft').notNull().default('Builder'),
+    ownership: text('ownership').notNull().default(''),
+    bio: text('bio').notNull().default(''),
+    photoUrl: text('photo_url'),
+    photoStorageKey: text('photo_storage_key'),
+    initials: text('initials').notNull(),
+    tier: text('tier').notNull().default('core'),
+    links: jsonb('links').$type<TeamMemberLinks>().notNull().default({}),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('team_members_active_sort_idx').on(table.isActive, table.sortOrder)],
 );
 
 export const mediaAssets = pgTable(

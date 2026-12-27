@@ -11,6 +11,7 @@ import {
   questions,
   subjectOfferings,
   subjects,
+  teamMembers,
   unitWeightages,
 } from '@/db/schema';
 import { createDb } from '@/lib/db';
@@ -534,7 +535,92 @@ async function main(): Promise<void> {
         .onConflictDoNothing();
     }
 
-    console.log('Seed completed cleanly (10 branches, founder admin, cs-701, bt-102).');
+    const defaultTeam = [
+      {
+        slug: 'saurabh',
+        name: 'Saurabh',
+        role: 'Founder · Lead Architect & Full-Stack Developer',
+        craft: 'Founder',
+        ownership:
+          'Owns product architecture, the repeat-rank engine, and the full study workspace.',
+        bio: 'Started LastOption after watching the same night-before exam panic repeat every semester.',
+        photoUrl: null,
+        initials: 'S',
+        tier: 'core',
+        links: {
+          github: 'https://github.com/saurabh19304',
+          linkedin: null,
+          x: null,
+          website: null,
+        },
+        sortOrder: 0,
+        isActive: true,
+      },
+      {
+        slug: 'design-lead',
+        name: 'Aarav Mehta',
+        role: 'Co-founder · Design & Frontend Systems',
+        craft: 'Design',
+        ownership: 'Owns interface design, typography, motion, and the halftone brand system.',
+        bio: 'Turns dense question banks into pages you can actually read at 2 AM.',
+        photoUrl: null,
+        initials: 'AM',
+        tier: 'core',
+        links: { github: null, linkedin: null, x: null, website: null },
+        sortOrder: 1,
+        isActive: true,
+      },
+      {
+        slug: 'content-lead',
+        name: 'Riya Verma',
+        role: 'Content, Social & Data Manager',
+        craft: 'Content',
+        ownership: 'Owns PYQ indexing, syllabus mapping, and the social calendar.',
+        bio: 'Cross-checks every uploaded paper against the official RGPV pattern.',
+        photoUrl: null,
+        initials: 'RV',
+        tier: 'operations',
+        links: { github: null, linkedin: null, x: null, website: null },
+        sortOrder: 2,
+        isActive: true,
+      },
+      {
+        slug: 'academics-advisor',
+        name: 'Kunal Rao',
+        role: 'Advisor · Academics & Exam Patterns',
+        craft: 'Academics',
+        ownership: 'Reviews marking schemes and flags repeat counts that look off.',
+        bio: 'Keeps the question tags honest across semesters and branches.',
+        photoUrl: null,
+        initials: 'KR',
+        tier: 'operations',
+        links: { github: null, linkedin: null, x: null, website: null },
+        sortOrder: 3,
+        isActive: true,
+      },
+      {
+        slug: 'community-advisor',
+        name: 'Neha Tiwari',
+        role: 'Advisor · Student Community & Suggestions',
+        craft: 'Community',
+        ownership: 'Collects campus feedback and prioritises missing papers and subjects.',
+        bio: 'The reason student reports turn into fixes instead of inbox dust.',
+        photoUrl: null,
+        initials: 'NT',
+        tier: 'operations',
+        links: { github: null, linkedin: null, x: null, website: null },
+        sortOrder: 4,
+        isActive: true,
+      },
+    ];
+
+    for (const member of defaultTeam) {
+      await db.orm.insert(teamMembers).values(member).onConflictDoNothing();
+    }
+
+    console.log(
+      'Seed completed cleanly (10 branches, founder admin, cs-701, bt-102, 5 team members).',
+    );
   } finally {
     await db.closeDb();
   }

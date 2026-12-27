@@ -210,6 +210,49 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
     return subject;
   }
 
+  function normalizeSessions(raw: string[]): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const entry of raw) {
+      const trimmed = entry.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(trimmed);
+    }
+    return out;
+  }
+
+  async function syncSubjectStats(tx: AdminContentServiceDeps['orm'], subjectId: string) {
+    const [paperCountRows, activeQuestions] = await Promise.all([
+      tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(pyqPapers)
+        .where(and(eq(pyqPapers.subjectId, subjectId), eq(pyqPapers.status, 'published'))),
+      tx
+        .select({ askedCount: questions.askedCount, sessions: questions.sessions })
+        .from(questions)
+        .where(and(eq(questions.subjectId, subjectId), eq(questions.isActive, true))),
+    ]);
+
+    const papersChecked = paperCountRows[0]?.count ?? 0;
+    const totalQuestions = activeQuestions.length;
+    const updatePatch: { papersChecked: number; repeatRatePercent?: number; updatedAt: Date } = {
+      papersChecked,
+      updatedAt: new Date(),
+    };
+
+    if (totalQuestions > 0) {
+      const repeatedCount = activeQuestions.filter(
+        (q) => q.askedCount >= 2 || q.sessions.length >= 2,
+      ).length;
+      updatePatch.repeatRatePercent = Math.round((repeatedCount / totalQuestions) * 100);
+    }
+
+    await tx.update(subjects).set(updatePatch).where(eq(subjects.id, subjectId));
+  }
+
   async function invalidateSubjectCaches(
     subjectSlug: string,
     branchSlug: string,
@@ -228,8 +271,16 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
 
     if (shouldRevalidate) {
       await revalidator.revalidate({
-        tags: ['catalog', `subject:${subjectSlug}`],
-        paths: [`/rgpv/${branchSlug}/sem-${semester}/${subjectSlug}`, '/sitemap.xml'],
+        tags: ['catalog', `subject:${subjectSlug}`, `branch:${branchSlug}`, 'listings'],
+        paths: [
+          `/rgpv/${branchSlug}/sem-${semester}/${subjectSlug}`,
+          `/rgpv/${branchSlug}/sem-${semester}`,
+          `/rgpv/${branchSlug}`,
+          '/rgpv',
+          '/panic',
+          '/sitemap.xml',
+          '/llms.txt',
+        ],
       });
     }
   }
@@ -272,31 +323,31 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
       const [qCounts, dCounts, pCounts] =
         subjectIds.length > 0
           ? await Promise.all([
-              orm
-                .select({
-                  subjectId: questions.subjectId,
-                  count: sql<number>`count(*)::int`,
-                })
-                .from(questions)
-                .where(inArray(questions.subjectId, subjectIds))
-                .groupBy(questions.subjectId),
-              orm
-                .select({
-                  subjectId: diagrams.subjectId,
-                  count: sql<number>`count(*)::int`,
-                })
-                .from(diagrams)
-                .where(inArray(diagrams.subjectId, subjectIds))
-                .groupBy(diagrams.subjectId),
-              orm
-                .select({
-                  subjectId: pyqPapers.subjectId,
-                  count: sql<number>`count(*)::int`,
-                })
-                .from(pyqPapers)
-                .where(inArray(pyqPapers.subjectId, subjectIds))
-                .groupBy(pyqPapers.subjectId),
-            ])
+            orm
+              .select({
+                subjectId: questions.subjectId,
+                count: sql<number>`count(*)::int`,
+              })
+              .from(questions)
+              .where(inArray(questions.subjectId, subjectIds))
+              .groupBy(questions.subjectId),
+            orm
+              .select({
+                subjectId: diagrams.subjectId,
+                count: sql<number>`count(*)::int`,
+              })
+              .from(diagrams)
+              .where(inArray(diagrams.subjectId, subjectIds))
+              .groupBy(diagrams.subjectId),
+            orm
+              .select({
+                subjectId: pyqPapers.subjectId,
+                count: sql<number>`count(*)::int`,
+              })
+              .from(pyqPapers)
+              .where(inArray(pyqPapers.subjectId, subjectIds))
+              .groupBy(pyqPapers.subjectId),
+          ])
           : [[], [], []];
 
       const qMap = new Map(qCounts.map((r) => [r.subjectId, r.count]));
@@ -363,10 +414,10 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
       const solvedItems =
         paperIds.length > 0
           ? await orm
-              .select()
-              .from(pyqSolvedItems)
-              .where(inArray(pyqSolvedItems.paperId, paperIds))
-              .orderBy(asc(pyqSolvedItems.sortOrder))
+            .select()
+            .from(pyqSolvedItems)
+            .where(inArray(pyqSolvedItems.paperId, paperIds))
+            .orderBy(asc(pyqSolvedItems.sortOrder))
           : [];
 
       return {
@@ -637,6 +688,8 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
 
     async createQuestion(slug, input, ctx) {
       const subject = await requireSubjectBySlug(slug);
+      const sessions = normalizeSessions(input.sessions);
+      const askedCount = sessions.length > 0 ? sessions.length : input.askedCount;
       const created = await orm.transaction(async (tx) => {
         const [row] = await tx
           .insert(questions)
@@ -644,9 +697,9 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
             subjectId: subject.id,
             unitNumber: input.unitNumber,
             marks: input.marks,
-            askedCount: input.askedCount,
+            askedCount,
             estMinutes: input.estMinutes,
-            sessions: input.sessions,
+            sessions,
             questionText: input.questionText,
             answerPoints: input.answerPoints,
             hinglishPoints: input.hinglishPoints,
@@ -659,6 +712,8 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
         if (!row) {
           throw new Error('Failed to create question');
         }
+
+        await syncSubjectStats(tx, subject.id);
 
         await recordAuditLog(tx, {
           actorId: ctx.actorId,
@@ -682,16 +737,26 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
 
     async updateQuestion(slug, questionId, patch, ctx) {
       const subject = await requireSubjectBySlug(slug);
+      const normalizedPatch = { ...patch };
+      if (patch.sessions !== undefined) {
+        const sessions = normalizeSessions(patch.sessions);
+        normalizedPatch.sessions = sessions;
+        if (sessions.length > 0) {
+          normalizedPatch.askedCount = sessions.length;
+        }
+      }
       const updated = await orm.transaction(async (tx) => {
         const [row] = await tx
           .update(questions)
-          .set({ ...patch, updatedAt: new Date() })
+          .set({ ...normalizedPatch, updatedAt: new Date() })
           .where(and(eq(questions.id, questionId), eq(questions.subjectId, subject.id)))
           .returning();
 
         if (!row) {
           throw new NotFoundError('Question not found');
         }
+
+        await syncSubjectStats(tx, subject.id);
 
         await recordAuditLog(tx, {
           actorId: ctx.actorId,
@@ -724,6 +789,8 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
         if (!deleted) {
           throw new NotFoundError('Question not found');
         }
+
+        await syncSubjectStats(tx, subject.id);
 
         await recordAuditLog(tx, {
           actorId: ctx.actorId,
@@ -910,6 +977,8 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
             throw new Error('Failed to create PYQ paper');
           }
 
+          await syncSubjectStats(tx, subject.id);
+
           await recordAuditLog(tx, {
             actorId: ctx.actorId,
             action: 'pyq.create',
@@ -949,6 +1018,8 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
           throw new NotFoundError('PYQ paper not found');
         }
 
+        await syncSubjectStats(tx, subject.id);
+
         await recordAuditLog(tx, {
           actorId: ctx.actorId,
           action: 'pyq.update',
@@ -980,6 +1051,8 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
         if (!deleted) {
           throw new NotFoundError('PYQ paper not found');
         }
+
+        await syncSubjectStats(tx, subject.id);
 
         await recordAuditLog(tx, {
           actorId: ctx.actorId,
@@ -1137,9 +1210,9 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
         const inserted =
           blocks.length > 0
             ? await tx
-                .insert(revisionBlocks)
-                .values(blocks.map((b) => ({ subjectId: subject.id, ...b })))
-                .returning()
+              .insert(revisionBlocks)
+              .values(blocks.map((b) => ({ subjectId: subject.id, ...b })))
+              .returning()
             : [];
 
         await recordAuditLog(tx, {
@@ -1189,17 +1262,17 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
         const inserted =
           items.length > 0
             ? await tx
-                .insert(featuredListings)
-                .values(
-                  items.map((item) => ({
-                    slot,
-                    subjectId: item.subjectId,
-                    customBadge: item.customBadge ?? null,
-                    sortOrder: item.sortOrder,
-                    isActive: item.isActive,
-                  })),
-                )
-                .returning()
+              .insert(featuredListings)
+              .values(
+                items.map((item) => ({
+                  slot,
+                  subjectId: item.subjectId,
+                  customBadge: item.customBadge ?? null,
+                  sortOrder: item.sortOrder,
+                  isActive: item.isActive,
+                })),
+              )
+              .returning()
             : [];
 
         await recordAuditLog(tx, {

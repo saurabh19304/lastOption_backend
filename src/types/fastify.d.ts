@@ -11,6 +11,7 @@ import type { AuthService } from '@/modules/auth/auth.service';
 import type { CatalogService } from '@/modules/catalog/catalog.service';
 import type { FeedbackService } from '@/modules/feedback/feedback.service';
 import type { ListingsService } from '@/modules/listings/listings.service';
+import type { TeamService } from '@/modules/team/team.service';
 import type { UtilitiesService } from '@/modules/utilities/utilities.service';
 
 declare module 'fastify' {
@@ -28,6 +29,7 @@ declare module 'fastify' {
     feedbackService: FeedbackService | null;
     adminFeedbackService: AdminFeedbackService | null;
     adminOpsService: AdminOpsService | null;
+    teamService: TeamService | null;
   }
 
   interface FastifyRequest {

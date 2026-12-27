@@ -9,6 +9,7 @@ export const CACHE_TTL_SECONDS = {
   subjectDetail: 300,
   sitemap: 600,
   listings: 180,
+  team: 300,
   cgpaPresets: 600,
   timetable: 300,
 } as const;
@@ -20,6 +21,7 @@ export const CACHE_KEYS = {
   subjectDetail: (slug: string) => `cat:subject:${slug}`,
   sitemap: 'cat:sitemap',
   listings: 'list:public',
+  team: 'team:public',
   cgpaPresets: (branchSlug: string, sem: number) => `util:cgpa:${branchSlug}:${sem}`,
   timetable: (branchSlug?: string, sem?: number) =>
     `util:tt:${branchSlug ?? 'all'}:${sem ?? 'all'}`,
