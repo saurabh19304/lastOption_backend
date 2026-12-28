@@ -658,11 +658,28 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
 
     async replaceUnitWeightages(slug, units, ctx) {
       const subject = await requireSubjectBySlug(slug);
+      const existingUnits = await orm
+        .select()
+        .from(unitWeightages)
+        .where(eq(unitWeightages.subjectId, subject.id));
+      const existingByUnit = new Map(existingUnits.map((u) => [u.unitNumber, u]));
+
       const rows = await orm.transaction(async (tx) => {
         await tx.delete(unitWeightages).where(eq(unitWeightages.subjectId, subject.id));
         const inserted = await tx
           .insert(unitWeightages)
-          .values(units.map((u) => ({ subjectId: subject.id, ...u })))
+          .values(
+            units.map((u) => {
+              const prev = existingByUnit.get(u.unitNumber);
+              return {
+                ...u,
+                subjectId: subject.id,
+                estStudyMinutes: u.estStudyMinutes ?? prev?.estStudyMinutes ?? 45,
+                syllabusTopics: u.syllabusTopics ?? prev?.syllabusTopics ?? [],
+                highRepeatTopics: u.highRepeatTopics ?? prev?.highRepeatTopics ?? [],
+              };
+            }),
+          )
           .returning();
 
         await recordAuditLog(tx, {

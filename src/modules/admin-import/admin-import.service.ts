@@ -239,7 +239,13 @@ export function createAdminImportService(deps: AdminImportServiceDeps): AdminImp
           for (const unit of body.unitWeightages) {
             await tx
               .insert(unitWeightages)
-              .values({ subjectId, ...unit })
+              .values({
+                subjectId,
+                ...unit,
+                estStudyMinutes: unit.estStudyMinutes ?? 45,
+                syllabusTopics: unit.syllabusTopics ?? [],
+                highRepeatTopics: unit.highRepeatTopics ?? [],
+              })
               .onConflictDoUpdate({
                 target: [unitWeightages.subjectId, unitWeightages.unitNumber],
                 set: {
@@ -247,10 +253,10 @@ export function createAdminImportService(deps: AdminImportServiceDeps): AdminImp
                   marksAsked: unit.marksAsked,
                   weightPercent: unit.weightPercent,
                   repeatPercent: unit.repeatPercent,
-                  estStudyMinutes: unit.estStudyMinutes,
+                  estStudyMinutes: unit.estStudyMinutes ?? 45,
                   mstTag: unit.mstTag,
-                  syllabusTopics: unit.syllabusTopics,
-                  highRepeatTopics: unit.highRepeatTopics,
+                  syllabusTopics: unit.syllabusTopics ?? [],
+                  highRepeatTopics: unit.highRepeatTopics ?? [],
                 },
               });
           }

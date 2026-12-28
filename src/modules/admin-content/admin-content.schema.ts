@@ -75,10 +75,11 @@ export const unitWeightageInputSchema = z.object({
   marksAsked: z.coerce.number().int().min(0).max(200).default(0),
   weightPercent: z.coerce.number().int().min(0).max(100).default(20),
   repeatPercent: z.coerce.number().int().min(0).max(100).default(0),
-  estStudyMinutes: z.coerce.number().int().min(5).max(600).default(45),
+  // Optional so partial updates (e.g. from older consoles) preserve stored values.
+  estStudyMinutes: z.coerce.number().int().min(5).max(600).optional(),
   mstTag: mstTagSchema,
-  syllabusTopics: z.array(z.string().trim().min(1).max(200)).default([]),
-  highRepeatTopics: z.array(z.string().trim().min(1).max(200)).default([]),
+  syllabusTopics: z.array(z.string().trim().min(1).max(200)).optional(),
+  highRepeatTopics: z.array(z.string().trim().min(1).max(200)).optional(),
 });
 
 export const replaceUnitsBodySchema = z.object({
