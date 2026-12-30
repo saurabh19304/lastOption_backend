@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError, UnauthorizedError } from '@/lib/errors';
-import { requireAdmin, requireRole } from '@/modules/auth/auth.guard';
+import { requireAdmin, requirePermission } from '@/modules/auth/auth.guard';
 import {
   adminSubjectsQuerySchema,
   createDiagramBodySchema,
@@ -50,7 +50,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/subjects',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.read')],
       schema: { tags: ['Admin Content'], querystring: adminSubjectsQuerySchema },
     },
     async (req, reply) => {
@@ -62,7 +62,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/subjects',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: { tags: ['Admin Content'], body: createSubjectBodySchema },
     },
     async (req, reply) => {
@@ -77,7 +77,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/subjects/:slug',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.read')],
       schema: { tags: ['Admin Content'], params: slugParamsSchema },
     },
     async (req, reply) => {
@@ -90,7 +90,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/subjects/:slug',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: { tags: ['Admin Content'], params: slugParamsSchema, body: updateSubjectBodySchema },
     },
     async (req, reply) => {
@@ -107,7 +107,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/subjects/:slug/status',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.publish')],
       schema: {
         tags: ['Admin Content'],
         params: slugParamsSchema,
@@ -125,7 +125,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/subjects/:slug',
     {
-      preValidation: [requireAdmin, requireRole('founder')],
+      preValidation: [requireAdmin, requirePermission('subjects.delete')],
       schema: { tags: ['Admin Content'], params: slugParamsSchema },
     },
     async (req, reply) => {
@@ -139,7 +139,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.put(
     '/subjects/:slug/offerings',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: {
         tags: ['Admin Content'],
         params: slugParamsSchema,
@@ -157,7 +157,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.put(
     '/subjects/:slug/units',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: { tags: ['Admin Content'], params: slugParamsSchema, body: replaceUnitsBodySchema },
     },
     async (req, reply) => {
@@ -171,7 +171,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.put(
     '/subjects/:slug/revision-blocks',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: {
         tags: ['Admin Content'],
         params: slugParamsSchema,
@@ -190,7 +190,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/subjects/:slug/questions',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: { tags: ['Admin Content'], params: slugParamsSchema, body: createQuestionBodySchema },
     },
     async (req, reply) => {
@@ -207,7 +207,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/subjects/:slug/questions/:questionId',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: {
         tags: ['Admin Content'],
         params: subjectQuestionParamsSchema,
@@ -229,7 +229,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/subjects/:slug/questions/:questionId',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.delete')],
       schema: { tags: ['Admin Content'], params: subjectQuestionParamsSchema },
     },
     async (req, reply) => {
@@ -243,7 +243,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/subjects/:slug/diagrams',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: { tags: ['Admin Content'], params: slugParamsSchema, body: createDiagramBodySchema },
     },
     async (req, reply) => {
@@ -260,7 +260,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/subjects/:slug/diagrams/:diagramId',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: {
         tags: ['Admin Content'],
         params: subjectDiagramParamsSchema,
@@ -282,7 +282,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/subjects/:slug/diagrams/:diagramId',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.delete')],
       schema: { tags: ['Admin Content'], params: subjectDiagramParamsSchema },
     },
     async (req, reply) => {
@@ -296,7 +296,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/subjects/:slug/pyqs',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: { tags: ['Admin Content'], params: slugParamsSchema, body: createPyqPaperBodySchema },
     },
     async (req, reply) => {
@@ -313,7 +313,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/subjects/:slug/pyqs/:paperId',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: {
         tags: ['Admin Content'],
         params: subjectPaperParamsSchema,
@@ -335,7 +335,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/subjects/:slug/pyqs/:paperId',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.delete')],
       schema: { tags: ['Admin Content'], params: subjectPaperParamsSchema },
     },
     async (req, reply) => {
@@ -348,7 +348,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/subjects/:slug/pyqs/:paperId/items',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: {
         tags: ['Admin Content'],
         params: subjectPaperParamsSchema,
@@ -370,7 +370,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/subjects/:slug/pyqs/:paperId/items/:itemId',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.write')],
       schema: {
         tags: ['Admin Content'],
         params: subjectPaperItemParamsSchema,
@@ -393,7 +393,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/subjects/:slug/pyqs/:paperId/items/:itemId',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('subjects.delete')],
       schema: { tags: ['Admin Content'], params: subjectPaperItemParamsSchema },
     },
     async (req, reply) => {
@@ -406,7 +406,10 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   // Featured Listings
   app.get(
     '/listings',
-    { preValidation: [requireAdmin], schema: { tags: ['Admin Content'] } },
+    {
+      preValidation: [requireAdmin, requirePermission('listings.manage')],
+      schema: { tags: ['Admin Content'] },
+    },
     async (_req, reply) => {
       const data = await requireService().listFeaturedListings();
       return reply.code(200).send(data);
@@ -416,7 +419,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.put(
     '/listings/:slot',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('listings.manage')],
       schema: {
         tags: ['Admin Content'],
         params: listingSlotParamsSchema,
@@ -435,7 +438,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/timetable',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('timetable.manage')],
       schema: { tags: ['Admin Content'], querystring: timetableQuerySchema },
     },
     async (req, reply) => {
@@ -449,7 +452,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/timetable',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('timetable.manage')],
       schema: { tags: ['Admin Content'], body: createTimetableBodySchema },
     },
     async (req, reply) => {
@@ -464,7 +467,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/timetable/:id',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('timetable.manage')],
       schema: {
         tags: ['Admin Content'],
         params: uuidParamsSchema,
@@ -485,7 +488,7 @@ export async function adminContentRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/timetable/:id',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('timetable.manage')],
       schema: { tags: ['Admin Content'], params: uuidParamsSchema },
     },
     async (req, reply) => {

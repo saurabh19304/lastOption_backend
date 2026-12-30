@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError, UnauthorizedError } from '@/lib/errors';
 import type { AdminMutationContext } from '@/modules/admin-content/admin-content.service';
-import { requireAdmin } from '@/modules/auth/auth.guard';
+import { requireAdmin, requirePermission } from '@/modules/auth/auth.guard';
 import { importSubjectBodySchema, importSubjectQuerySchema } from './admin-import.schema';
 
 function getCtx(req: FastifyRequest): AdminMutationContext {
@@ -16,7 +16,7 @@ export async function adminImportRoutes(app: FastifyInstance): Promise<void> {
     '/subject',
     {
       bodyLimit: 5_242_880,
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('import.run')],
       schema: {
         tags: ['Admin Import'],
         querystring: importSubjectQuerySchema,

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BadRequestError, NotFoundError } from '@/lib/errors';
 import { EXT_TO_MIME, resolveSafeUploadPath } from '@/lib/r2';
-import { requireAdmin } from '@/modules/auth/auth.guard';
+import { requireAdmin, requirePermission } from '@/modules/auth/auth.guard';
 
 const MAX_LOCAL_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_LOCAL_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
@@ -26,7 +26,7 @@ export async function localMediaUploadRoutes(app: FastifyInstance): Promise<void
     '/local',
     {
       bodyLimit: MAX_LOCAL_UPLOAD_BYTES,
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('media.upload')],
       schema: {
         tags: ['Admin Media'],
         summary: 'Local dev fallback upload target (used when R2 env vars are unset)',

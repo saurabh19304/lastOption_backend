@@ -1,6 +1,6 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 
-export const adminRoleEnum = pgEnum('admin_role', ['founder', 'editor']);
+export const adminRoleEnum = pgEnum('admin_role', ['founder', 'manager', 'developer', 'editor']);
 export const publishStatusEnum = pgEnum('publish_status', ['draft', 'published', 'archived']);
 export const mstTagEnum = pgEnum('mst_tag', ['MST-1', 'MST-2', 'End-Sem']);
 export const diagramRenderModeEnum = pgEnum('diagram_render_mode', [

@@ -1,6 +1,7 @@
 import type { Env } from '@/config/env';
 import type { DbClient } from '@/lib/db';
 import type { RedisClient } from '@/lib/redis';
+import type { AdminAccessService } from '@/modules/admin-access/admin-access.service';
 import type { AdminContentService } from '@/modules/admin-content/admin-content.service';
 import type { AdminFeedbackService } from '@/modules/admin-feedback/admin-feedback.service';
 import type { AdminImportService } from '@/modules/admin-import/admin-import.service';
@@ -29,6 +30,7 @@ declare module 'fastify' {
     feedbackService: FeedbackService | null;
     adminFeedbackService: AdminFeedbackService | null;
     adminOpsService: AdminOpsService | null;
+    adminAccessService: AdminAccessService | null;
     teamService: TeamService | null;
   }
 
