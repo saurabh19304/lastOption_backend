@@ -41,6 +41,12 @@ async function main(): Promise<void> {
   });
 
   try {
+    // Warm up Redis before accepting HTTP traffic so @fastify/rate-limit never hits a cold socket.
+    if (app.redis && app.redis.client.status === 'wait') {
+      await app.redis.client.connect().catch((err: unknown) => {
+        app.log.warn({ err }, 'Redis warm-up failed; continuing without waiting');
+      });
+    }
     await app.listen({ host: env.HOST, port: env.PORT });
   } catch (err) {
     app.log.fatal({ err }, 'Failed to start server');

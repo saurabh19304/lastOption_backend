@@ -8,6 +8,7 @@ import { ADMIN_SESSION_COOKIE, SESSION_TTL_SECONDS } from '@/modules/auth/auth.c
 import { requireAdmin, requireRole } from '@/modules/auth/auth.guard';
 import type { AdminRole } from '@/modules/auth/auth.schema';
 import type { AuthService } from '@/modules/auth/auth.service';
+import { ALL_ADMIN_PERMISSIONS, ROLE_PERMISSION_PRESETS } from '@/modules/auth/permissions';
 
 interface FakeUser {
   id: string;
@@ -74,7 +75,17 @@ function createInMemoryAuthFixture(users: FakeUser[]) {
       return {
         rawToken,
         expiresAt,
-        user: { id: user.id, email: user.email, name: user.name, role: user.role },
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          permissions:
+            user.role === 'founder'
+              ? [...ALL_ADMIN_PERMISSIONS]
+              : [...ROLE_PERMISSION_PRESETS[user.role]],
+          mustChangePassword: false,
+        },
       };
     },
 
@@ -93,7 +104,17 @@ function createInMemoryAuthFixture(users: FakeUser[]) {
       }
       return {
         sessionId: session.id,
-        user: { id: user.id, email: user.email, name: user.name, role: user.role },
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          permissions:
+            user.role === 'founder'
+              ? [...ALL_ADMIN_PERMISSIONS]
+              : [...ROLE_PERMISSION_PRESETS[user.role]],
+          mustChangePassword: false,
+        },
       };
     },
 
@@ -139,6 +160,14 @@ function createInMemoryAuthFixture(users: FakeUser[]) {
         throw new UnauthorizedError('Session not found');
       }
       session.revokedAt = new Date();
+    },
+
+    async updateOwnProfile() {
+      throw new Error('Not used in auth.test.ts');
+    },
+
+    async changeOwnPassword() {
+      throw new Error('Not used in auth.test.ts');
     },
   };
 

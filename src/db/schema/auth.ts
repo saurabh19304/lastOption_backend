@@ -1,4 +1,5 @@
 import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { AdminPermission } from '@/modules/auth/permissions';
 import { adminRoleEnum } from './enums';
 
 export const adminUsers = pgTable('admin_users', {
@@ -7,6 +8,9 @@ export const adminUsers = pgTable('admin_users', {
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
   role: adminRoleEnum('role').notNull().default('founder'),
+  permissions: jsonb('permissions').$type<AdminPermission[]>().notNull().default([]),
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
+  createdBy: uuid('created_by'),
   isActive: boolean('is_active').notNull().default(true),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

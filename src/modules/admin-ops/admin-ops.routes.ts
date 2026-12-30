@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError, UnauthorizedError } from '@/lib/errors';
 import type { AdminMutationContext } from '@/modules/admin-content/admin-content.service';
-import { requireAdmin, requireRole } from '@/modules/auth/auth.guard';
+import { requireAdmin, requirePermission } from '@/modules/auth/auth.guard';
 import { auditLogsQuerySchema, manualRevalidateBodySchema } from './admin-ops.schema';
 
 function getCtx(req: FastifyRequest): AdminMutationContext {
@@ -22,7 +22,7 @@ export async function adminOpsRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/overview',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('overview.view')],
       schema: { tags: ['Admin Ops'] },
     },
     async (_req, reply) => {
@@ -34,7 +34,7 @@ export async function adminOpsRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/audit-logs',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('ops.audit', { stealthNotFound: true })],
       schema: { tags: ['Admin Ops'], querystring: auditLogsQuerySchema },
     },
     async (req, reply) => {
@@ -46,7 +46,7 @@ export async function adminOpsRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/revalidate',
     {
-      preValidation: [requireAdmin, requireRole('founder')],
+      preValidation: [requireAdmin, requirePermission('ops.revalidate', { stealthNotFound: true })],
       schema: { tags: ['Admin Ops'], body: manualRevalidateBodySchema },
     },
     async (req, reply) => {

@@ -3,12 +3,14 @@ import { UnauthorizedError } from '@/lib/errors';
 import { ADMIN_SESSION_COOKIE, SESSION_TTL_SECONDS } from './auth.constants';
 import { requireAdmin } from './auth.guard';
 import {
+  changeOwnPasswordBodySchema,
   loginBodySchema,
   loginResponseSchema,
   meResponseSchema,
   okResponseSchema,
   revokeSessionParamsSchema,
   sessionsResponseSchema,
+  updateOwnProfileBodySchema,
 } from './auth.schema';
 
 function clearSessionCookie(reply: FastifyReply, isProduction: boolean): void {
@@ -185,6 +187,65 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (sessionId === req.adminSessionId) {
         clearSessionCookie(reply, isProduction);
       }
+      return reply.code(200).send({ ok: true as const });
+    },
+  );
+
+  app.patch(
+    '/account/profile',
+    {
+      preValidation: [requireAdmin],
+      schema: {
+        tags: ['Auth'],
+        summary: 'Update authenticated admin name or login email',
+        body: updateOwnProfileBodySchema,
+        response: {
+          200: meResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!app.authService || !req.adminUser) {
+        throw new UnauthorizedError('Authentication required');
+      }
+      const body = updateOwnProfileBodySchema.parse(req.body);
+      const user = await app.authService.updateOwnProfile({
+        userId: req.adminUser.id,
+        name: body.name,
+        email: body.email,
+        currentPassword: body.currentPassword,
+        ipAddress: req.ip ?? null,
+      });
+      return reply.code(200).send({ user });
+    },
+  );
+
+  app.patch(
+    '/account/password',
+    {
+      preValidation: [requireAdmin],
+      schema: {
+        tags: ['Auth'],
+        summary: 'Change authenticated admin password and clear mustChangePassword',
+        body: changeOwnPasswordBodySchema,
+        response: {
+          200: okResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!app.authService || !req.adminUser || !req.adminSessionId) {
+        throw new UnauthorizedError('Authentication required');
+      }
+      const body = changeOwnPasswordBodySchema.parse(req.body);
+      await app.authService.changeOwnPassword({
+        userId: req.adminUser.id,
+        currentSessionId: req.adminSessionId,
+        currentPassword: body.currentPassword,
+        newPassword: body.newPassword,
+        revokeOtherSessions: body.revokeOtherSessions,
+        ipAddress: req.ip ?? null,
+      });
       return reply.code(200).send({ ok: true as const });
     },
   );

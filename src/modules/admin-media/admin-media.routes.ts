@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError, UnauthorizedError } from '@/lib/errors';
 import type { AdminMutationContext } from '@/modules/admin-content/admin-content.service';
-import { requireAdmin, requireRole } from '@/modules/auth/auth.guard';
+import { requireAdmin, requirePermission } from '@/modules/auth/auth.guard';
 import {
   listMediaQuerySchema,
   mediaAssetIdParamsSchema,
@@ -27,7 +27,7 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('media.read')],
       schema: { tags: ['Admin Media'], querystring: listMediaQuerySchema },
     },
     async (req, reply) => {
@@ -39,7 +39,7 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/presign',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('media.upload')],
       schema: { tags: ['Admin Media'], body: presignMediaBodySchema },
     },
     async (req, reply) => {
@@ -54,7 +54,7 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/:assetId/status',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('media.upload')],
       schema: {
         tags: ['Admin Media'],
         params: mediaAssetIdParamsSchema,
@@ -72,7 +72,7 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/:assetId',
     {
-      preValidation: [requireAdmin, requireRole('founder')],
+      preValidation: [requireAdmin, requirePermission('media.delete')],
       schema: { tags: ['Admin Media'], params: mediaAssetIdParamsSchema },
     },
     async (req, reply) => {

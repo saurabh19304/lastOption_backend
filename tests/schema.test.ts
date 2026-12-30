@@ -3,7 +3,7 @@ import * as schema from '@/db/schema';
 
 describe('Drizzle schema exports', () => {
   it('exports all domain enums', () => {
-    expect(schema.adminRoleEnum.enumValues).toEqual(['founder', 'editor']);
+    expect(schema.adminRoleEnum.enumValues).toEqual(['founder', 'manager', 'developer', 'editor']);
     expect(schema.publishStatusEnum.enumValues).toEqual(['draft', 'published', 'archived']);
     expect(schema.mstTagEnum.enumValues).toEqual(['MST-1', 'MST-2', 'End-Sem']);
     expect(schema.diagramRenderModeEnum.enumValues).toEqual([

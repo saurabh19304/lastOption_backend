@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError } from '@/lib/errors';
-import { requireAdmin } from '@/modules/auth/auth.guard';
+import { requireAdmin, requirePermission } from '@/modules/auth/auth.guard';
 import {
   createTeamMemberBodySchema,
   reorderTeamBodySchema,
@@ -43,7 +43,10 @@ export async function teamAdminRoutes(app: FastifyInstance): Promise<void> {
 
   app.get(
     '/',
-    { preValidation: [requireAdmin], schema: { tags: ['Admin Team'] } },
+    {
+      preValidation: [requireAdmin, requirePermission('roster.manage')],
+      schema: { tags: ['Admin Team'] },
+    },
     async (_req, reply) => {
       const data = await requireService().listAdmin();
       return reply.code(200).send(data);
@@ -53,7 +56,7 @@ export async function teamAdminRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('roster.manage')],
       schema: { tags: ['Admin Team'], body: createTeamMemberBodySchema },
     },
     async (req, reply) => {
@@ -68,7 +71,7 @@ export async function teamAdminRoutes(app: FastifyInstance): Promise<void> {
   app.put(
     '/reorder',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('roster.manage')],
       schema: { tags: ['Admin Team'], body: reorderTeamBodySchema },
     },
     async (req, reply) => {
@@ -81,7 +84,7 @@ export async function teamAdminRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/:id',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('roster.manage')],
       schema: {
         tags: ['Admin Team'],
         params: teamIdParamsSchema,
@@ -102,7 +105,7 @@ export async function teamAdminRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/:id',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('roster.manage')],
       schema: { tags: ['Admin Team'], params: teamIdParamsSchema },
     },
     async (req, reply) => {

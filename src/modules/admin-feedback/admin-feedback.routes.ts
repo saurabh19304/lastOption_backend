@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError, UnauthorizedError } from '@/lib/errors';
 import type { AdminMutationContext } from '@/modules/admin-content/admin-content.service';
-import { requireAdmin, requireRole } from '@/modules/auth/auth.guard';
+import { requireAdmin, requirePermission } from '@/modules/auth/auth.guard';
 import {
   feedbackIdParamsSchema,
   listAdminFeedbackQuerySchema,
@@ -26,7 +26,7 @@ export async function adminFeedbackRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('feedback.read')],
       schema: { tags: ['Admin Feedback'], querystring: listAdminFeedbackQuerySchema },
     },
     async (req, reply) => {
@@ -40,7 +40,7 @@ export async function adminFeedbackRoutes(app: FastifyInstance): Promise<void> {
   app.patch(
     '/:id',
     {
-      preValidation: [requireAdmin],
+      preValidation: [requireAdmin, requirePermission('feedback.manage')],
       schema: {
         tags: ['Admin Feedback'],
         params: feedbackIdParamsSchema,
@@ -58,7 +58,7 @@ export async function adminFeedbackRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/:id',
     {
-      preValidation: [requireAdmin, requireRole('founder')],
+      preValidation: [requireAdmin, requirePermission('feedback.delete')],
       schema: { tags: ['Admin Feedback'], params: feedbackIdParamsSchema },
     },
     async (req, reply) => {

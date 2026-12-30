@@ -66,6 +66,77 @@ function toSubjectListItem(row: {
   };
 }
 
+type UnitWeightageRow = typeof unitWeightages.$inferSelect;
+type QuestionWeightRow = Pick<typeof questions.$inferSelect, 'unitNumber' | 'marks' | 'askedCount'>;
+
+function isDefaultUnitWeightageRow(
+  u: Pick<UnitWeightageRow, 'marksAsked' | 'weightPercent' | 'repeatPercent'>,
+): boolean {
+  return u.marksAsked === 0 && u.weightPercent === 20 && u.repeatPercent === 0;
+}
+
+/**
+ * When a subject's unit weightages are still untouched defaults, derive them
+ * from active questions so new subjects show real weightage automatically.
+ * Manual admin-edited weightages are left unchanged.
+ */
+export function deriveUnitWeightagesFromQuestions(
+  unitRows: UnitWeightageRow[],
+  questionRows: QuestionWeightRow[],
+): UnitWeightageRow[] {
+  if (unitRows.length === 0) return unitRows;
+  if (!unitRows.every(isDefaultUnitWeightageRow)) return unitRows;
+
+  const byUnit = new Map<number, QuestionWeightRow[]>();
+  for (const q of questionRows) {
+    const list = byUnit.get(q.unitNumber) ?? [];
+    list.push(q);
+    byUnit.set(q.unitNumber, list);
+  }
+
+  const totals = unitRows.map((u) => {
+    const qs = byUnit.get(u.unitNumber) ?? [];
+    const marksAsked = qs.reduce((sum, q) => sum + q.marks, 0);
+    const repeatedMarks = qs.reduce((sum, q) => sum + (q.askedCount >= 2 ? q.marks : 0), 0);
+    return { unitNumber: u.unitNumber, marksAsked, repeatedMarks };
+  });
+
+  const totalMarks = totals.reduce((sum, t) => sum + t.marksAsked, 0);
+
+  const weightByUnit = new Map<number, number>();
+  if (totalMarks <= 0) {
+    for (const t of totals) weightByUnit.set(t.unitNumber, 0);
+  } else {
+    const raw = totals.map((t) => {
+      const exact = (t.marksAsked / totalMarks) * 100;
+      const floor = Math.floor(exact);
+      return { unitNumber: t.unitNumber, floor, frac: exact - floor };
+    });
+    let remaining = 100 - raw.reduce((sum, r) => sum + r.floor, 0);
+    const ordered = [...raw].sort((a, b) => b.frac - a.frac || a.unitNumber - b.unitNumber);
+    const assigned = new Map<number, number>(raw.map((r) => [r.unitNumber, r.floor]));
+    for (const r of ordered) {
+      if (remaining <= 0) break;
+      assigned.set(r.unitNumber, (assigned.get(r.unitNumber) ?? 0) + 1);
+      remaining -= 1;
+    }
+    for (const [unitNumber, value] of assigned) weightByUnit.set(unitNumber, value);
+  }
+
+  return unitRows.map((u) => {
+    const t = totals.find((x) => x.unitNumber === u.unitNumber);
+    const marksAsked = t?.marksAsked ?? 0;
+    const repeatedMarks = t?.repeatedMarks ?? 0;
+    const repeatPercent = marksAsked > 0 ? Math.round((repeatedMarks / marksAsked) * 100) : 0;
+    return {
+      ...u,
+      marksAsked,
+      weightPercent: weightByUnit.get(u.unitNumber) ?? 0,
+      repeatPercent,
+    };
+  });
+}
+
 function escapeLike(input: string): string {
   return input.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
 }
@@ -350,6 +421,8 @@ export function createCatalogService(deps: CatalogServiceDeps): CatalogService {
             solvedByPaper.set(item.paperId, list);
           }
 
+          const effectiveUnitRows = deriveUnitWeightagesFromQuestions(unitRows, questionRows);
+
           return {
             subject: {
               id: subject.id,
@@ -372,7 +445,7 @@ export function createCatalogService(deps: CatalogServiceDeps): CatalogService {
               publishedAt: subject.publishedAt ? subject.publishedAt.toISOString() : null,
               updatedAt: subject.updatedAt.toISOString(),
             },
-            unitWeightages: unitRows.map((u) => ({
+            unitWeightages: effectiveUnitRows.map((u) => ({
               id: u.id,
               unitNumber: u.unitNumber,
               title: u.title,

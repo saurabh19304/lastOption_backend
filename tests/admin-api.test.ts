@@ -9,6 +9,7 @@ import type { AdminMediaService } from '@/modules/admin-media/admin-media.servic
 import { ADMIN_SESSION_COOKIE } from '@/modules/auth/auth.constants';
 import type { AdminRole } from '@/modules/auth/auth.schema';
 import type { AuthService } from '@/modules/auth/auth.service';
+import { ALL_ADMIN_PERMISSIONS, ROLE_PERMISSION_PRESETS } from '@/modules/auth/permissions';
 
 function makeTestEnv() {
   return loadEnv({
@@ -45,6 +46,19 @@ function makeFakeAuthService(roleByToken: Record<string, AdminRole>): AuthServic
           email: `${role}@lastoption.in`,
           name: role,
           role,
+          permissions:
+            role === 'founder'
+              ? [...ALL_ADMIN_PERMISSIONS]
+              : role === 'editor'
+                ? [
+                    'subjects.read',
+                    'subjects.write',
+                    'subjects.publish',
+                    'media.read',
+                    'media.upload',
+                  ]
+                : [...ROLE_PERMISSION_PRESETS[role]],
+          mustChangePassword: false,
         },
       };
     },
@@ -54,6 +68,12 @@ function makeFakeAuthService(roleByToken: Record<string, AdminRole>): AuthServic
       return [];
     },
     async revokeSessionById() {},
+    async updateOwnProfile() {
+      throw new Error('Not used in admin API tests');
+    },
+    async changeOwnPassword() {
+      throw new Error('Not used in admin API tests');
+    },
   };
 }
 

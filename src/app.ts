@@ -10,6 +10,11 @@ import { createMailer, type Mailer } from '@/lib/mailer';
 import { createR2Client, type R2Client } from '@/lib/r2';
 import { createRedis, type RedisClient } from '@/lib/redis';
 import { createRevalidator, type Revalidator } from '@/lib/revalidate';
+import { adminAccessRoutes } from '@/modules/admin-access/admin-access.routes';
+import {
+  type AdminAccessService,
+  createAdminAccessService,
+} from '@/modules/admin-access/admin-access.service';
 import { adminContentRoutes } from '@/modules/admin-content/admin-content.routes';
 import {
   type AdminContentService,
@@ -74,6 +79,7 @@ export interface BuildAppOptions {
   feedbackService?: FeedbackService;
   adminFeedbackService?: AdminFeedbackService;
   adminOpsService?: AdminOpsService;
+  adminAccessService?: AdminAccessService;
   teamService?: TeamService;
   skipExternalConnections?: boolean;
 }
@@ -141,6 +147,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const adminOpsService =
     options.adminOpsService ??
     (db ? createAdminOpsService({ orm: db.orm, redis: cacheClient, revalidator }) : null);
+  const adminAccessService =
+    options.adminAccessService ??
+    (db ? createAdminAccessService({ orm: db.orm, redis: cacheClient }) : null);
   const teamService =
     options.teamService ??
     (db ? createTeamService({ orm: db.orm, redis: cacheClient, revalidator }) : null);
@@ -161,6 +170,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.decorate('feedbackService', feedbackService);
   app.decorate('adminFeedbackService', adminFeedbackService);
   app.decorate('adminOpsService', adminOpsService);
+  app.decorate('adminAccessService', adminAccessService);
   app.decorate('teamService', teamService);
 
   registerErrorHandler(app);
@@ -182,6 +192,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(adminImportRoutes, { prefix: '/v1/admin/import' });
   await app.register(adminFeedbackRoutes, { prefix: '/v1/admin/feedback' });
   await app.register(adminOpsRoutes, { prefix: '/v1/admin/ops' });
+  await app.register(adminAccessRoutes, { prefix: '/v1/admin/access' });
   await app.register(teamAdminRoutes, { prefix: '/v1/admin/team' });
 
   app.addHook('onClose', async () => {

@@ -323,31 +323,31 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
       const [qCounts, dCounts, pCounts] =
         subjectIds.length > 0
           ? await Promise.all([
-            orm
-              .select({
-                subjectId: questions.subjectId,
-                count: sql<number>`count(*)::int`,
-              })
-              .from(questions)
-              .where(inArray(questions.subjectId, subjectIds))
-              .groupBy(questions.subjectId),
-            orm
-              .select({
-                subjectId: diagrams.subjectId,
-                count: sql<number>`count(*)::int`,
-              })
-              .from(diagrams)
-              .where(inArray(diagrams.subjectId, subjectIds))
-              .groupBy(diagrams.subjectId),
-            orm
-              .select({
-                subjectId: pyqPapers.subjectId,
-                count: sql<number>`count(*)::int`,
-              })
-              .from(pyqPapers)
-              .where(inArray(pyqPapers.subjectId, subjectIds))
-              .groupBy(pyqPapers.subjectId),
-          ])
+              orm
+                .select({
+                  subjectId: questions.subjectId,
+                  count: sql<number>`count(*)::int`,
+                })
+                .from(questions)
+                .where(inArray(questions.subjectId, subjectIds))
+                .groupBy(questions.subjectId),
+              orm
+                .select({
+                  subjectId: diagrams.subjectId,
+                  count: sql<number>`count(*)::int`,
+                })
+                .from(diagrams)
+                .where(inArray(diagrams.subjectId, subjectIds))
+                .groupBy(diagrams.subjectId),
+              orm
+                .select({
+                  subjectId: pyqPapers.subjectId,
+                  count: sql<number>`count(*)::int`,
+                })
+                .from(pyqPapers)
+                .where(inArray(pyqPapers.subjectId, subjectIds))
+                .groupBy(pyqPapers.subjectId),
+            ])
           : [[], [], []];
 
       const qMap = new Map(qCounts.map((r) => [r.subjectId, r.count]));
@@ -414,10 +414,10 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
       const solvedItems =
         paperIds.length > 0
           ? await orm
-            .select()
-            .from(pyqSolvedItems)
-            .where(inArray(pyqSolvedItems.paperId, paperIds))
-            .orderBy(asc(pyqSolvedItems.sortOrder))
+              .select()
+              .from(pyqSolvedItems)
+              .where(inArray(pyqSolvedItems.paperId, paperIds))
+              .orderBy(asc(pyqSolvedItems.sortOrder))
           : [];
 
       return {
@@ -1227,9 +1227,9 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
         const inserted =
           blocks.length > 0
             ? await tx
-              .insert(revisionBlocks)
-              .values(blocks.map((b) => ({ subjectId: subject.id, ...b })))
-              .returning()
+                .insert(revisionBlocks)
+                .values(blocks.map((b) => ({ subjectId: subject.id, ...b })))
+                .returning()
             : [];
 
         await recordAuditLog(tx, {
@@ -1279,17 +1279,17 @@ export function createAdminContentService(deps: AdminContentServiceDeps): AdminC
         const inserted =
           items.length > 0
             ? await tx
-              .insert(featuredListings)
-              .values(
-                items.map((item) => ({
-                  slot,
-                  subjectId: item.subjectId,
-                  customBadge: item.customBadge ?? null,
-                  sortOrder: item.sortOrder,
-                  isActive: item.isActive,
-                })),
-              )
-              .returning()
+                .insert(featuredListings)
+                .values(
+                  items.map((item) => ({
+                    slot,
+                    subjectId: item.subjectId,
+                    customBadge: item.customBadge ?? null,
+                    sortOrder: item.sortOrder,
+                    isActive: item.isActive,
+                  })),
+                )
+                .returning()
             : [];
 
         await recordAuditLog(tx, {

@@ -9,6 +9,7 @@ import type { AdminOpsService } from '@/modules/admin-ops/admin-ops.service';
 import { ADMIN_SESSION_COOKIE } from '@/modules/auth/auth.constants';
 import type { AdminRole } from '@/modules/auth/auth.schema';
 import type { AuthService } from '@/modules/auth/auth.service';
+import { ALL_ADMIN_PERMISSIONS, ROLE_PERMISSION_PRESETS } from '@/modules/auth/permissions';
 import type { FeedbackService } from '@/modules/feedback/feedback.service';
 
 function makeTestEnv() {
@@ -45,6 +46,13 @@ function makeFakeAuthService(roleByToken: Record<string, AdminRole>): AuthServic
           email: `${role}@lastoption.in`,
           name: role,
           role,
+          permissions:
+            role === 'founder'
+              ? [...ALL_ADMIN_PERMISSIONS]
+              : role === 'editor'
+                ? ['overview.view', 'feedback.read', 'feedback.manage', 'ops.audit']
+                : [...ROLE_PERMISSION_PRESETS[role]],
+          mustChangePassword: false,
         },
       };
     },
@@ -54,6 +62,12 @@ function makeFakeAuthService(roleByToken: Record<string, AdminRole>): AuthServic
       return [];
     },
     async revokeSessionById() {},
+    async updateOwnProfile() {
+      throw new Error('Not used');
+    },
+    async changeOwnPassword() {
+      throw new Error('Not used');
+    },
   };
 }
 
@@ -324,7 +338,7 @@ describe('Phase 6 feedback, admin-feedback & admin-ops', () => {
             payload: { tags: ['catalog'], clearCatalogCache: true },
           })
         ).statusCode,
-      ).toBe(403);
+      ).toBe(404);
 
       expect(
         (

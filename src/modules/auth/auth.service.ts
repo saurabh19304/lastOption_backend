@@ -1,11 +1,11 @@
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type Redis from 'ioredis';
 import type * as schema from '@/db/schema';
 import { adminSessions, adminUsers } from '@/db/schema';
 import { recordAuditLog } from '@/lib/audit';
 import { generateOpaqueToken, hashPassword, sha256Hex, verifyPassword } from '@/lib/crypto';
-import { NotFoundError, UnauthorizedError } from '@/lib/errors';
+import { ConflictError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 import {
   MAX_USER_AGENT_LENGTH,
   SESSION_CACHE_TTL_SECONDS,
@@ -13,6 +13,7 @@ import {
   sessionCacheKey,
 } from './auth.constants';
 import type { AdminSessionUser, SessionItemResponse } from './auth.schema';
+import { resolveEffectivePermissions } from './permissions';
 
 export interface AuthServiceDeps {
   orm: PostgresJsDatabase<typeof schema>;
@@ -43,6 +44,23 @@ export interface ResolvedAdminSession {
   user: AdminSessionUser;
 }
 
+export interface UpdateOwnProfileInput {
+  userId: string;
+  name?: string;
+  email?: string;
+  currentPassword?: string;
+  ipAddress: string | null;
+}
+
+export interface ChangeOwnPasswordInput {
+  userId: string;
+  currentSessionId: string;
+  currentPassword: string;
+  newPassword: string;
+  revokeOtherSessions?: boolean;
+  ipAddress: string | null;
+}
+
 export interface AuthService {
   loginAdmin: (input: LoginAdminInput) => Promise<LoginAdminResult>;
   resolveAdminSession: (rawToken: string) => Promise<ResolvedAdminSession | null>;
@@ -60,6 +78,8 @@ export interface AuthService {
     sessionId: string;
     ipAddress: string | null;
   }) => Promise<void>;
+  updateOwnProfile: (input: UpdateOwnProfileInput) => Promise<AdminSessionUser>;
+  changeOwnPassword: (input: ChangeOwnPasswordInput) => Promise<void>;
 }
 
 let dummyHashPromise: Promise<string> | null = null;
@@ -106,7 +126,7 @@ async function cacheSession(
   }
 }
 
-async function deleteCachedSessions(
+export async function deleteCachedSessions(
   redis: AuthServiceDeps['redis'],
   tokenHashes: string[],
 ): Promise<void> {
@@ -121,6 +141,23 @@ async function deleteCachedSessions(
   }
 }
 
+export async function invalidateUserSessionCaches(
+  deps: Pick<AuthServiceDeps, 'orm' | 'redis'>,
+  userId: string,
+): Promise<void> {
+  if (!deps.redis) {
+    return;
+  }
+  const activeRows = await deps.orm
+    .select({ tokenHash: adminSessions.tokenHash })
+    .from(adminSessions)
+    .where(and(eq(adminSessions.userId, userId), isNull(adminSessions.revokedAt)));
+  await deleteCachedSessions(
+    deps.redis,
+    activeRows.map((row) => row.tokenHash),
+  );
+}
+
 export function createAuthService(deps: AuthServiceDeps): AuthService {
   const { orm, redis } = deps;
 
@@ -133,6 +170,8 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           email: adminUsers.email,
           name: adminUsers.name,
           role: adminUsers.role,
+          permissions: adminUsers.permissions,
+          mustChangePassword: adminUsers.mustChangePassword,
           isActive: adminUsers.isActive,
           passwordHash: adminUsers.passwordHash,
         })
@@ -190,6 +229,8 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         email: user.email,
         name: user.name,
         role: user.role,
+        permissions: resolveEffectivePermissions(user.role, user.permissions),
+        mustChangePassword: user.mustChangePassword,
       };
 
       await cacheSession(redis, tokenHash, createdSession.id, sessionUser, expiresAt);
@@ -210,7 +251,12 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           if (cached) {
             const parsed = JSON.parse(cached) as CachedSession;
             if (Date.parse(parsed.expiresAt) > now.getTime()) {
-              return { sessionId: parsed.sessionId, user: parsed.user };
+              const user: AdminSessionUser = {
+                ...parsed.user,
+                permissions: resolveEffectivePermissions(parsed.user.role, parsed.user.permissions),
+                mustChangePassword: Boolean(parsed.user.mustChangePassword),
+              };
+              return { sessionId: parsed.sessionId, user };
             }
           }
         } catch {
@@ -226,6 +272,8 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           email: adminUsers.email,
           name: adminUsers.name,
           role: adminUsers.role,
+          permissions: adminUsers.permissions,
+          mustChangePassword: adminUsers.mustChangePassword,
         })
         .from(adminSessions)
         .innerJoin(adminUsers, eq(adminSessions.userId, adminUsers.id))
@@ -248,6 +296,8 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         email: row.email,
         name: row.name,
         role: row.role,
+        permissions: resolveEffectivePermissions(row.role, row.permissions),
+        mustChangePassword: row.mustChangePassword,
       };
 
       await cacheSession(redis, tokenHash, row.sessionId, sessionUser, row.expiresAt);
@@ -365,6 +415,168 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         action: 'auth.session_revoked',
         entityType: 'admin_session',
         entityId: revoked.id,
+        ipAddress,
+      });
+    },
+
+    async updateOwnProfile({ userId, name, email, currentPassword, ipAddress }) {
+      const [existing] = await orm
+        .select({
+          id: adminUsers.id,
+          email: adminUsers.email,
+          name: adminUsers.name,
+          role: adminUsers.role,
+          permissions: adminUsers.permissions,
+          mustChangePassword: adminUsers.mustChangePassword,
+          passwordHash: adminUsers.passwordHash,
+        })
+        .from(adminUsers)
+        .where(eq(adminUsers.id, userId))
+        .limit(1);
+
+      if (!existing) {
+        throw new NotFoundError('Account not found');
+      }
+
+      const normalizedEmail = email?.trim().toLowerCase();
+      const emailChanged = Boolean(normalizedEmail && normalizedEmail !== existing.email);
+
+      if (emailChanged && normalizedEmail) {
+        if (!currentPassword) {
+          throw new UnauthorizedError('Current password is required to change login email');
+        }
+        const ok = await verifyPassword(existing.passwordHash, currentPassword);
+        if (!ok) {
+          throw new UnauthorizedError('Current password is required to change login email');
+        }
+        const [dupe] = await orm
+          .select({ id: adminUsers.id })
+          .from(adminUsers)
+          .where(and(eq(adminUsers.email, normalizedEmail), ne(adminUsers.id, userId)))
+          .limit(1);
+        if (dupe) {
+          throw new ConflictError('Email is already in use');
+        }
+      }
+
+      const [updated] = await orm
+        .update(adminUsers)
+        .set({
+          ...(name !== undefined ? { name: name.trim() } : {}),
+          ...(emailChanged && normalizedEmail ? { email: normalizedEmail } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(adminUsers.id, userId))
+        .returning({
+          id: adminUsers.id,
+          email: adminUsers.email,
+          name: adminUsers.name,
+          role: adminUsers.role,
+          permissions: adminUsers.permissions,
+          mustChangePassword: adminUsers.mustChangePassword,
+        });
+
+      if (!updated) {
+        throw new NotFoundError('Account not found');
+      }
+
+      await invalidateUserSessionCaches({ orm, redis }, userId);
+
+      await recordAuditLog(orm, {
+        actorId: userId,
+        action: 'auth.profile_updated',
+        entityType: 'admin_user',
+        entityId: userId,
+        diffSummary: {
+          nameChanged: name !== undefined && name.trim() !== existing.name,
+          emailChanged,
+        },
+        ipAddress,
+      });
+
+      return {
+        id: updated.id,
+        email: updated.email,
+        name: updated.name,
+        role: updated.role,
+        permissions: resolveEffectivePermissions(updated.role, updated.permissions),
+        mustChangePassword: updated.mustChangePassword,
+      };
+    },
+
+    async changeOwnPassword({
+      userId,
+      currentSessionId,
+      currentPassword,
+      newPassword,
+      revokeOtherSessions,
+      ipAddress,
+    }) {
+      const [existing] = await orm
+        .select({
+          id: adminUsers.id,
+          passwordHash: adminUsers.passwordHash,
+        })
+        .from(adminUsers)
+        .where(eq(adminUsers.id, userId))
+        .limit(1);
+
+      if (!existing) {
+        throw new NotFoundError('Account not found');
+      }
+
+      const valid = await verifyPassword(existing.passwordHash, currentPassword);
+      if (!valid) {
+        throw new UnauthorizedError('Current password is incorrect');
+      }
+
+      const nextHash = await hashPassword(newPassword);
+      const now = new Date();
+
+      await orm
+        .update(adminUsers)
+        .set({ passwordHash: nextHash, mustChangePassword: false, updatedAt: now })
+        .where(eq(adminUsers.id, userId));
+
+      let revokedOthers = 0;
+      if (revokeOtherSessions) {
+        const otherRows = await orm
+          .select({ id: adminSessions.id, tokenHash: adminSessions.tokenHash })
+          .from(adminSessions)
+          .where(
+            and(
+              eq(adminSessions.userId, userId),
+              ne(adminSessions.id, currentSessionId),
+              isNull(adminSessions.revokedAt),
+            ),
+          );
+        if (otherRows.length > 0) {
+          await orm
+            .update(adminSessions)
+            .set({ revokedAt: now })
+            .where(
+              and(
+                eq(adminSessions.userId, userId),
+                ne(adminSessions.id, currentSessionId),
+                isNull(adminSessions.revokedAt),
+              ),
+            );
+          await deleteCachedSessions(
+            redis,
+            otherRows.map((row) => row.tokenHash),
+          );
+          revokedOthers = otherRows.length;
+        }
+      }
+
+      await invalidateUserSessionCaches({ orm, redis }, userId);
+
+      await recordAuditLog(orm, {
+        actorId: userId,
+        action: 'auth.password_changed',
+        entityType: 'admin_user',
+        entityId: userId,
+        diffSummary: { revokedOtherSessions: revokedOthers },
         ipAddress,
       });
     },
