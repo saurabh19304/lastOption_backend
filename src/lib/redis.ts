@@ -29,9 +29,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 
 export function createRedis(redisUrl: string): RedisClient {
   const client = new Redis(redisUrl, {
-    lazyConnect: true,
+    // Connect eagerly and queue commands during handshake so first-request cache GET/SET works
+    // even before /health/ready is called.
+    lazyConnect: false,
     maxRetriesPerRequest: 3,
-    enableOfflineQueue: false,
+    enableOfflineQueue: true,
+    connectTimeout: 5_000,
+    commandTimeout: 2_000,
   });
 
   // Prevent unhandled error event spam; outages surface via health checks and cache fallbacks.

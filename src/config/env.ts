@@ -1,21 +1,5 @@
 import { z } from 'zod';
 
-const DEFAULT_ALLOWED_UPLOAD_MIMES = [
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'application/pdf',
-] as const;
-
-const FORBIDDEN_UPLOAD_MIMES = new Set(['image/svg+xml']);
-
-const optionalUrl = z
-  .string()
-  .trim()
-  .optional()
-  .transform((val) => (val && val.length > 0 ? val : undefined))
-  .pipe(z.url().optional());
-
 const optionalEmail = z
   .string()
   .trim()
@@ -41,23 +25,6 @@ const corsOriginsSchema = z
   )
   .pipe(z.array(z.url()).min(1, 'CORS_ORIGINS must contain at least one valid origin URL'));
 
-const allowedMimesSchema = z
-  .string()
-  .optional()
-  .transform((raw) => {
-    const source = raw && raw.trim().length > 0 ? raw : DEFAULT_ALLOWED_UPLOAD_MIMES.join(',');
-    return source
-      .split(',')
-      .map((entry) => entry.trim().toLowerCase())
-      .filter((entry) => entry.length > 0);
-  })
-  .refine((mimes) => mimes.length > 0, {
-    message: 'ALLOWED_UPLOAD_MIMES must contain at least one MIME type',
-  })
-  .refine((mimes) => mimes.every((mime) => !FORBIDDEN_UPLOAD_MIMES.has(mime)), {
-    message: 'ALLOWED_UPLOAD_MIMES must not include image/svg+xml',
-  });
-
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -68,23 +35,14 @@ export const envSchema = z.object({
   COOKIE_SECRET: z.string().min(32, 'COOKIE_SECRET must be at least 32 characters'),
   CORS_ORIGINS: corsOriginsSchema,
   INTERNAL_SSR_API_KEY: z.string().min(16, 'INTERNAL_SSR_API_KEY must be at least 16 characters'),
-  MAIN_SITE_REVALIDATE_SECRET: z
-    .string()
-    .min(16, 'MAIN_SITE_REVALIDATE_SECRET must be at least 16 characters'),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
 
-  // Optional in development/test (validated only when non-empty)
-  R2_ACCOUNT_ID: optionalString,
-  R2_ACCESS_KEY_ID: optionalString,
-  R2_SECRET_ACCESS_KEY: optionalString,
-  R2_BUCKET_NAME: optionalString,
-  R2_PUBLIC_BASE_URL: optionalUrl,
-  MAIN_SITE_REVALIDATE_URL: optionalUrl,
+  // Local uploads folder served publicly at /v1/uploads/* (shared with admin backend in dev).
+  UPLOADS_DIR: optionalString,
+
+  // Optional email alerts for public feedback/contact submissions
   RESEND_API_KEY: optionalString,
   CONTACT_INBOX_EMAIL: optionalEmail,
-  ALLOWED_UPLOAD_MIMES: allowedMimesSchema,
-  ADMIN_SEED_EMAIL: optionalEmail,
-  ADMIN_SEED_PASSWORD: optionalString,
 });
 
 export type Env = z.infer<typeof envSchema>;
