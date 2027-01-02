@@ -22,8 +22,46 @@ export const searchQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(25).default(10),
 });
 
+export const coursesQuerySchema = z.object({
+  university: normalizedSlugSchema.optional(),
+});
+
+export const branchesQuerySchema = z.object({
+  university: normalizedSlugSchema.optional(),
+  course: normalizedSlugSchema.optional(),
+});
+
+export const universitySummarySchema = z.object({
+  slug: z.string(),
+  code: z.string(),
+  name: z.string(),
+  city: z.string().nullable(),
+  status: z.enum(['draft', 'published', 'archived']),
+  isDefault: z.boolean(),
+  sortOrder: z.number(),
+  courseCount: z.number(),
+  branchCount: z.number(),
+  publishedSubjectCount: z.number(),
+});
+
+export const courseSummarySchema = z.object({
+  slug: z.string(),
+  universitySlug: z.string(),
+  code: z.string(),
+  name: z.string(),
+  termType: z.enum(['semester', 'year']),
+  totalTerms: z.number(),
+  status: z.enum(['draft', 'published', 'archived']),
+  isDefault: z.boolean(),
+  sortOrder: z.number(),
+  branchCount: z.number(),
+});
+
 export const branchSummarySchema = z.object({
   slug: z.string(),
+  universitySlug: z.string().optional(),
+  courseSlug: z.string().optional(),
+  status: z.enum(['draft', 'published', 'archived']).optional(),
   code: z.string(),
   name: z.string(),
   sortOrder: z.number(),
@@ -226,6 +264,8 @@ export const sitemapManifestResponseSchema = z.object({
   ),
 });
 
+export type UniversitySummary = z.infer<typeof universitySummarySchema>;
+export type CourseSummary = z.infer<typeof courseSummarySchema>;
 export type BranchSummary = z.infer<typeof branchSummarySchema>;
 export type SubjectListItem = z.infer<typeof subjectListItemSchema>;
 export type BranchDetailResponse = z.infer<typeof branchDetailResponseSchema>;

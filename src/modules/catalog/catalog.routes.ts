@@ -3,8 +3,11 @@ import { z } from 'zod';
 import { AppError } from '@/lib/errors';
 import {
   branchDetailResponseSchema,
+  branchesQuerySchema,
   branchParamsSchema,
   branchSummarySchema,
+  coursesQuerySchema,
+  courseSummarySchema,
   searchQuerySchema,
   searchResponseSchema,
   semesterDetailResponseSchema,
@@ -12,19 +15,20 @@ import {
   sitemapManifestResponseSchema,
   subjectDetailResponseSchema,
   subjectParamsSchema,
+  universitySummarySchema,
 } from './catalog.schema';
 
 const PUBLIC_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
 
 export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   app.get(
-    '/branches',
+    '/universities',
     {
       schema: {
         tags: ['Catalog'],
-        summary: 'List all RGPV branches with published subject counts',
+        summary: 'List universities with course, branch, and published subject counts',
         response: {
-          200: z.object({ branches: z.array(branchSummarySchema) }),
+          200: z.object({ universities: z.array(universitySummarySchema) }),
         },
       },
     },
@@ -32,7 +36,57 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       if (!app.catalogService) {
         throw new AppError(500, 'INTERNAL_ERROR', 'Catalog service unavailable');
       }
-      const list = await app.catalogService.listBranches();
+      const list = await app.catalogService.listUniversities();
+      return reply
+        .header('Cache-Control', PUBLIC_CACHE_CONTROL)
+        .code(200)
+        .send({ universities: list });
+    },
+  );
+
+  app.get(
+    '/courses',
+    {
+      schema: {
+        tags: ['Catalog'],
+        summary: 'List degree courses (B.Tech, B.Pharm, B.Com, etc.)',
+        querystring: coursesQuerySchema,
+        response: {
+          200: z.object({ courses: z.array(courseSummarySchema) }),
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!app.catalogService) {
+        throw new AppError(500, 'INTERNAL_ERROR', 'Catalog service unavailable');
+      }
+      const query = coursesQuerySchema.parse(req.query);
+      const list = await app.catalogService.listCourses(query.university);
+      return reply.header('Cache-Control', PUBLIC_CACHE_CONTROL).code(200).send({ courses: list });
+    },
+  );
+
+  app.get(
+    '/branches',
+    {
+      schema: {
+        tags: ['Catalog'],
+        summary: 'List branches with published subject counts',
+        querystring: branchesQuerySchema,
+        response: {
+          200: z.object({ branches: z.array(branchSummarySchema) }),
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!app.catalogService) {
+        throw new AppError(500, 'INTERNAL_ERROR', 'Catalog service unavailable');
+      }
+      const query = branchesQuerySchema.parse(req.query);
+      const list = await app.catalogService.listBranches({
+        universitySlug: query.university,
+        courseSlug: query.course,
+      });
       return reply.header('Cache-Control', PUBLIC_CACHE_CONTROL).code(200).send({ branches: list });
     },
   );

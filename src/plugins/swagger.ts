@@ -12,9 +12,9 @@ export async function registerSwagger(app: FastifyInstance): Promise<void> {
     openapi: {
       openapi: '3.1.0',
       info: {
-        title: 'LastOption API',
+        title: 'LastOption Public API',
         version: '0.1.0',
-        description: 'Backend API for LastOption student and admin apps.',
+        description: 'Public read-only API serving the LastOption student frontend.',
       },
     },
     transform: jsonSchemaTransform,

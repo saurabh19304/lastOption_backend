@@ -10,16 +10,67 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { mstTagEnum, publishStatusEnum } from './enums';
+import { mstTagEnum, publishStatusEnum, termTypeEnum } from './enums';
 
-export const branches = pgTable('branches', {
+export const universities = pgTable('universities', {
   slug: text('slug').primaryKey(),
   code: text('code').notNull(),
   name: text('name').notNull(),
+  city: text('city'),
+  status: publishStatusEnum('status').notNull().default('draft'),
+  isDefault: boolean('is_default').notNull().default(false),
   sortOrder: smallint('sort_order').notNull().default(0),
-  isCanonicalFirstYear: boolean('is_canonical_first_year').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const courses = pgTable(
+  'courses',
+  {
+    slug: text('slug').primaryKey(),
+    universitySlug: text('university_slug')
+      .notNull()
+      .references(() => universities.slug, { onDelete: 'restrict' }),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    termType: termTypeEnum('term_type').notNull().default('semester'),
+    totalTerms: smallint('total_terms').notNull().default(8),
+    status: publishStatusEnum('status').notNull().default('draft'),
+    isDefault: boolean('is_default').notNull().default(false),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('courses_university_status_idx').on(table.universitySlug, table.status)],
+);
+
+export const branches = pgTable(
+  'branches',
+  {
+    slug: text('slug').primaryKey(),
+    universitySlug: text('university_slug')
+      .notNull()
+      .default('rgpv')
+      .references(() => universities.slug, { onDelete: 'restrict' }),
+    courseSlug: text('course_slug')
+      .notNull()
+      .default('rgpv-btech')
+      .references(() => courses.slug, { onDelete: 'restrict' }),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    status: publishStatusEnum('status').notNull().default('published'),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    isCanonicalFirstYear: boolean('is_canonical_first_year').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('branches_uni_course_status_idx').on(
+      table.universitySlug,
+      table.courseSlug,
+      table.status,
+    ),
+  ],
+);
 
 export const subjects = pgTable(
   'subjects',

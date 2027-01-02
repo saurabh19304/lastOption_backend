@@ -3,6 +3,8 @@ import type Redis from 'ioredis';
 export type CacheClient = Pick<Redis, 'get' | 'set' | 'del'> | null;
 
 export const CACHE_TTL_SECONDS = {
+  universities: 300,
+  courses: 300,
   branches: 300,
   branchDetail: 300,
   semesterDetail: 300,
@@ -15,6 +17,8 @@ export const CACHE_TTL_SECONDS = {
 } as const;
 
 export const CACHE_KEYS = {
+  universities: 'cat:universities',
+  courses: (universitySlug?: string) => `cat:courses:${universitySlug ?? 'all'}`,
   branches: 'cat:branches',
   branchDetail: (branchSlug: string) => `cat:branch:${branchSlug}`,
   semesterDetail: (branchSlug: string, sem: number) => `cat:sem:${branchSlug}:${sem}`,

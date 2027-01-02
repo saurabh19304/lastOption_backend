@@ -1,5 +1,5 @@
 import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import type { AdminPermission } from '@/modules/auth/permissions';
+type AdminPermission = string;
 import { adminRoleEnum } from './enums';
 
 export const adminUsers = pgTable('admin_users', {

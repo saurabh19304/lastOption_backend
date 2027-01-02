@@ -135,6 +135,38 @@ const SAMPLE_SUBJECT: SubjectDetailResponse = {
 
 function makeMockServices() {
   const catalogService: CatalogService = {
+    async listUniversities() {
+      return [
+        {
+          slug: 'rgpv',
+          code: 'RGPV',
+          name: 'Rajiv Gandhi Proudyogiki Vishwavidyalaya',
+          city: 'Bhopal, MP',
+          status: 'published',
+          isDefault: true,
+          sortOrder: 0,
+          courseCount: 1,
+          branchCount: 1,
+          publishedSubjectCount: 1,
+        },
+      ];
+    },
+    async listCourses() {
+      return [
+        {
+          slug: 'rgpv-btech',
+          universitySlug: 'rgpv',
+          code: 'B.Tech',
+          name: 'Bachelor of Technology',
+          termType: 'semester',
+          totalTerms: 8,
+          status: 'published',
+          isDefault: true,
+          sortOrder: 0,
+          branchCount: 1,
+        },
+      ];
+    },
     async listBranches() {
       return [
         {
