@@ -3,6 +3,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '@/db/schema';
 import {
   branches,
+  courses,
   diagrams,
   pyqPapers,
   pyqSolvedItems,
@@ -11,17 +12,20 @@ import {
   subjectOfferings,
   subjects,
   unitWeightages,
+  universities,
 } from '@/db/schema';
 import { CACHE_KEYS, CACHE_TTL_SECONDS, type CacheClient, withCache } from '@/lib/cache';
 import { NotFoundError } from '@/lib/errors';
 import type {
   BranchDetailResponse,
   BranchSummary,
+  CourseSummary,
   SearchResponse,
   SemesterDetailResponse,
   SitemapManifestResponse,
   SubjectDetailResponse,
   SubjectListItem,
+  UniversitySummary,
 } from './catalog.schema';
 
 export interface CatalogServiceDeps {
@@ -30,7 +34,12 @@ export interface CatalogServiceDeps {
 }
 
 export interface CatalogService {
-  listBranches: () => Promise<BranchSummary[]>;
+  listUniversities: () => Promise<UniversitySummary[]>;
+  listCourses: (universitySlug?: string) => Promise<CourseSummary[]>;
+  listBranches: (filters?: {
+    universitySlug?: string;
+    courseSlug?: string;
+  }) => Promise<BranchSummary[]>;
   getBranchDetail: (branchSlug: string) => Promise<BranchDetailResponse>;
   getSemesterDetail: (branchSlug: string, semester: number) => Promise<SemesterDetailResponse>;
   getSubjectBySlug: (slug: string) => Promise<SubjectDetailResponse>;
@@ -145,8 +154,112 @@ export function createCatalogService(deps: CatalogServiceDeps): CatalogService {
   const { orm, redis } = deps;
 
   return {
-    async listBranches() {
-      return withCache(redis, CACHE_KEYS.branches, CACHE_TTL_SECONDS.branches, async () => {
+    async listUniversities() {
+      return withCache(redis, CACHE_KEYS.universities, CACHE_TTL_SECONDS.universities, async () => {
+        const [allUniversities, allCourses, allBranches, publishedSubjects] = await Promise.all([
+          orm
+            .select()
+            .from(universities)
+            .where(or(eq(universities.status, 'published'), eq(universities.status, 'draft')))
+            .orderBy(asc(universities.sortOrder), asc(universities.name)),
+          orm
+            .select({
+              slug: courses.slug,
+              universitySlug: courses.universitySlug,
+              status: courses.status,
+            })
+            .from(courses),
+          orm
+            .select({
+              slug: branches.slug,
+              universitySlug: branches.universitySlug,
+              status: branches.status,
+            })
+            .from(branches),
+          orm
+            .select({
+              id: subjects.id,
+              branchSlug: subjects.canonicalBranchSlug,
+            })
+            .from(subjects)
+            .where(eq(subjects.status, 'published')),
+        ]);
+
+        const branchToUni = new Map(allBranches.map((b) => [b.slug, b.universitySlug]));
+        const courseCounts = new Map<string, number>();
+        for (const c of allCourses) {
+          if (c.status === 'archived') continue;
+          courseCounts.set(c.universitySlug, (courseCounts.get(c.universitySlug) ?? 0) + 1);
+        }
+        const branchCounts = new Map<string, number>();
+        for (const b of allBranches) {
+          if (b.status === 'archived') continue;
+          branchCounts.set(b.universitySlug, (branchCounts.get(b.universitySlug) ?? 0) + 1);
+        }
+        const subjectCounts = new Map<string, number>();
+        for (const s of publishedSubjects) {
+          const uni = branchToUni.get(s.branchSlug);
+          if (uni) {
+            subjectCounts.set(uni, (subjectCounts.get(uni) ?? 0) + 1);
+          }
+        }
+
+        return allUniversities.map((u) => ({
+          slug: u.slug,
+          code: u.code,
+          name: u.name,
+          city: u.city,
+          status: u.status,
+          isDefault: u.isDefault,
+          sortOrder: u.sortOrder,
+          courseCount: courseCounts.get(u.slug) ?? 0,
+          branchCount: branchCounts.get(u.slug) ?? 0,
+          publishedSubjectCount: subjectCounts.get(u.slug) ?? 0,
+        }));
+      });
+    },
+
+    async listCourses(universitySlug) {
+      const normalized = universitySlug?.trim().toLowerCase();
+      return withCache(redis, CACHE_KEYS.courses(normalized), CACHE_TTL_SECONDS.courses, async () => {
+        const whereClause = normalized
+          ? and(eq(courses.universitySlug, normalized), or(eq(courses.status, 'published'), eq(courses.status, 'draft')))
+          : or(eq(courses.status, 'published'), eq(courses.status, 'draft'));
+
+        const [rows, allBranches] = await Promise.all([
+          orm
+            .select()
+            .from(courses)
+            .where(whereClause)
+            .orderBy(asc(courses.sortOrder), asc(courses.name)),
+          orm
+            .select({ courseSlug: branches.courseSlug, status: branches.status })
+            .from(branches),
+        ]);
+
+        const counts = new Map<string, number>();
+        for (const b of allBranches) {
+          if (b.status === 'archived') continue;
+          counts.set(b.courseSlug, (counts.get(b.courseSlug) ?? 0) + 1);
+        }
+
+        return rows.map((c) => ({
+          slug: c.slug,
+          universitySlug: c.universitySlug,
+          code: c.code,
+          name: c.name,
+          termType: c.termType,
+          totalTerms: c.totalTerms,
+          status: c.status,
+          isDefault: c.isDefault,
+          sortOrder: c.sortOrder,
+          branchCount: counts.get(c.slug) ?? 0,
+        }));
+      });
+    },
+
+    async listBranches(filters) {
+      const list = await withCache(redis, CACHE_KEYS.branches, CACHE_TTL_SECONDS.branches, async () => {
         const allBranches = await orm.select().from(branches).orderBy(asc(branches.sortOrder));
         const offeringRows = await orm
           .select({
@@ -177,12 +290,24 @@ export function createCatalogService(deps: CatalogServiceDeps): CatalogService {
 
         return allBranches.map((branch) => ({
           slug: branch.slug,
+          universitySlug: branch.universitySlug,
+          courseSlug: branch.courseSlug,
+          status: branch.status,
           code: branch.code,
           name: branch.name,
           sortOrder: branch.sortOrder,
           isCanonicalFirstYear: branch.isCanonicalFirstYear,
           publishedSubjectCount: countsByBranch.get(branch.slug)?.size ?? 0,
         }));
+      });
+
+      const uni = filters?.universitySlug?.trim().toLowerCase();
+      const course = filters?.courseSlug?.trim().toLowerCase();
+      return list.filter((b) => {
+        if (b.status === 'archived') return false;
+        if (uni && b.universitySlug !== uni) return false;
+        if (course && b.courseSlug !== course) return false;
+        return true;
       });
     },
 

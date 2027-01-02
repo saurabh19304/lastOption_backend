@@ -23,3 +23,4 @@ export const feedbackCategoryEnum = pgEnum('feedback_category', [
 export const feedbackStatusEnum = pgEnum('feedback_status', ['open', 'resolved', 'dismissed']);
 export const mediaPurposeEnum = pgEnum('media_purpose', ['diagram', 'pyq-scan', 'pyq-pdf']);
 export const mediaStatusEnum = pgEnum('media_status', ['pending', 'attached', 'orphaned']);
+export const termTypeEnum = pgEnum('term_type', ['semester', 'year']);
